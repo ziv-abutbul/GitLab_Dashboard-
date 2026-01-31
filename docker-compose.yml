@@ -1,0 +1,49 @@
+version: '3.8'
+
+services:
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "5000:5000"
+    environment:
+      - GITLAB_URL=${GITLAB_URL}
+      - GITLAB_TOKEN=${GITLAB_TOKEN}
+      - GITLAB_GROUP_ID=${GITLAB_GROUP_ID}
+      - REDIS_URL=redis://redis:6379/0
+      - REDIS_ENABLED=true
+      - CACHE_TTL_MINUTES=15
+      - FLASK_ENV=development
+      - LOG_LEVEL=INFO
+    depends_on:
+      - redis
+    networks:
+      - dashboard-network
+    volumes:
+      - ./app:/app/app:ro
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - dashboard-network
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+networks:
+  dashboard-network:
+    driver: bridge
+
+volumes:
+  redis-data:
+    driver: local

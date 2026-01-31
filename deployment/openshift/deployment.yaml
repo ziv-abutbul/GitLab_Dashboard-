@@ -1,0 +1,92 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gitlab-dashboard
+  namespace: devops-tools
+  labels:
+    app: gitlab-dashboard
+    version: v1.0.0
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: gitlab-dashboard
+  template:
+    metadata:
+      labels:
+        app: gitlab-dashboard
+        version: v1.0.0
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "5000"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+      - name: dashboard
+        image: your-registry.com/gitlab-dashboard:1.0.0
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 5000
+          name: http
+          protocol: TCP
+        env:
+        - name: GITLAB_URL
+          valueFrom:
+            configMapKeyRef:
+              name: gitlab-dashboard-config
+              key: gitlab_url
+        - name: GITLAB_GROUP_ID
+          valueFrom:
+            configMapKeyRef:
+              name: gitlab-dashboard-config
+              key: gitlab_group_id
+        - name: GITLAB_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: gitlab-dashboard-secret
+              key: gitlab_token
+        - name: REDIS_URL
+          value: "redis://gitlab-dashboard-redis:6379/0"
+        - name: REDIS_ENABLED
+          value: "true"
+        - name: CACHE_TTL_MINUTES
+          valueFrom:
+            configMapKeyRef:
+              name: gitlab-dashboard-config
+              key: cache_ttl_minutes
+        - name: LOG_LEVEL
+          value: "INFO"
+        - name: FLASK_ENV
+          value: "production"
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "200m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 5000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 5000
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 2
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000

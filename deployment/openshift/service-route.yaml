@@ -1,0 +1,38 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gitlab-dashboard
+  namespace: devops-tools
+  labels:
+    app: gitlab-dashboard
+spec:
+  type: ClusterIP
+  ports:
+  - port: 80
+    targetPort: 5000
+    protocol: TCP
+    name: http
+  selector:
+    app: gitlab-dashboard
+
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: gitlab-dashboard
+  namespace: devops-tools
+  labels:
+    app: gitlab-dashboard
+spec:
+  host: gitlab-dashboard.apps.openshift.company.com
+  to:
+    kind: Service
+    name: gitlab-dashboard
+    weight: 100
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+  wildcardPolicy: None

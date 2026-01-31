@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GitLab Analytics Dashboard</title>
+    
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Styles -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+</head>
+<body>
+    <div id="app">
+        <!-- Header -->
+        <header class="dashboard-header">
+            <div class="header-content">
+                <div class="header-left">
+                    <div class="logo">
+                        <svg width="32" height="32" viewBox="0 0 24 24" fill="none">
+                            <path d="M12 2L2 7L12 12L22 7L12 2Z" fill="#FC6D26"/>
+                            <path d="M2 17L12 22L22 17" stroke="#FC6D26" stroke-width="2"/>
+                            <path d="M2 12L12 17L22 12" stroke="#FC6D26" stroke-width="2"/>
+                        </svg>
+                        <h1>GitLab Dashboard</h1>
+                    </div>
+                    <div class="group-name" v-if="groupName">[[ groupName ]]</div>
+                </div>
+                
+                <div class="header-right">
+                    <time-selector 
+                        :selected="selectedPeriod" 
+                        @change="changePeriod">
+                    </time-selector>
+                    
+                    <button class="refresh-btn" @click="refreshData" :disabled="loading">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" 
+                             :class="{ 'spinning': loading }">
+                            <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
+                        </svg>
+                        <span v-if="!loading">Refresh</span>
+                        <span v-else>Loading...</span>
+                    </button>
+                    
+                    <div class="last-updated" v-if="lastUpdated">
+                        Updated: [[ formatTime(lastUpdated) ]]
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Loading State -->
+        <div v-if="loading && !metrics" class="loading-container">
+            <div class="loading-spinner"></div>
+            <p>Fetching metrics from GitLab...</p>
+        </div>
+
+        <!-- Error State -->
+        <div v-if="error && !metrics" class="error-container">
+            <div class="error-icon">⚠️</div>
+            <h2>Error Loading Dashboard</h2>
+            <p>[[ error ]]</p>
+            <button @click="refreshData" class="retry-btn">Retry</button>
+        </div>
+
+        <!-- Main Dashboard -->
+        <main v-if="metrics" class="dashboard-main">
+            <!-- Hero Metrics -->
+            <section class="hero-metrics">
+                <metric-card
+                    label="Active Contributors"
+                    :value="metrics.contributors.total_active"
+                    icon="👥"
+                    :trend="null"
+                    color="blue">
+                </metric-card>
+                
+                <metric-card
+                    label="Total Commits"
+                    :value="metrics.commits.total"
+                    icon="📝"
+                    :trend="metrics.commits.trend"
+                    :subtitle="'~' + metrics.commits.avg_per_day + ' per day'"
+                    color="purple">
+                </metric-card>
+                
+                <metric-card
+                    label="Pipeline Success"
+                    :value="(metrics.pipelines.success_rate * 100).toFixed(1) + '%'"
+                    icon="✓"
+                    :trend="metrics.pipelines.trend"
+                    :subtitle="metrics.pipelines.success + '/' + metrics.pipelines.total"
+                    color="green">
+                </metric-card>
+                
+                <metric-card
+                    label="Issues Opened"
+                    :value="metrics.issues.opened"
+                    icon="🎯"
+                    :trend="metrics.issues.trend"
+                    :subtitle="metrics.issues.closed + ' closed'"
+                    color="orange">
+                </metric-card>
+            </section>
+
+            <!-- Charts Section -->
+            <section class="charts-section">
+                <div class="chart-grid">
+                    <div class="chart-card">
+                        <div class="chart-header">
+                            <h3>Commit Activity</h3>
+                            <span class="chart-subtitle">By hour of day</span>
+                        </div>
+                        <canvas id="commitChart"></canvas>
+                    </div>
+                    
+                    <div class="chart-card">
+                        <div class="chart-header">
+                            <h3>Pipeline Status</h3>
+                            <span class="chart-subtitle">Success vs Failed</span>
+                        </div>
+                        <canvas id="pipelineChart"></canvas>
+                    </div>
+                    
+                    <div class="chart-card">
+                        <div class="chart-header">
+                            <h3>Merge Request Flow</h3>
+                            <span class="chart-subtitle">Opened, Merged, Closed</span>
+                        </div>
+                        <canvas id="mrChart"></canvas>
+                    </div>
+                    
+                    <div class="chart-card">
+                        <div class="chart-header">
+                            <h3>Issue Trends</h3>
+                            <span class="chart-subtitle">Opened vs Closed</span>
+                        </div>
+                        <canvas id="issueChart"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Data Tables -->
+            <section class="tables-section">
+                <div class="table-grid">
+                    <!-- Top Projects -->
+                    <div class="table-card">
+                        <div class="table-header">
+                            <h3>🏆 Top Projects by Activity</h3>
+                        </div>
+                        <project-table :projects="topProjects"></project-table>
+                    </div>
+                    
+                    <!-- Top Contributors -->
+                    <div class="table-card">
+                        <div class="table-header">
+                            <h3>👑 Top Contributors</h3>
+                        </div>
+                        <contributor-table :contributors="topContributors"></contributor-table>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Vue 3 -->
+    <script src="https://unpkg.com/vue@3.3.4/dist/vue.global.prod.js"></script>
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    
+    <!-- App Components -->
+    <script type="module" src="{{ url_for('static', filename='js/components/TimeSelector.js') }}"></script>
+    <script type="module" src="{{ url_for('static', filename='js/components/MetricCard.js') }}"></script>
+    <script type="module" src="{{ url_for('static', filename='js/components/ProjectTable.js') }}"></script>
+    <script type="module" src="{{ url_for('static', filename='js/components/ContributorTable.js') }}"></script>
+    
+    <!-- Main App -->
+    <script type="module" src="{{ url_for('static', filename='js/app.js') }}"></script>
+    
+
+</body>
+</html>
